@@ -20,8 +20,21 @@ import {
   fmtNum,
 } from "@/components/v3/ui";
 import { headFor, downloadBlob } from "@/lib/v3/page";
-import { defaultBrandLogo, defaultEntityLogo, loadLogo } from "@/lib/v3/logo";
+import {
+  defaultBrandLogo,
+  defaultEntityLogo,
+  loadFonts,
+  loadLogo,
+  loadPicture,
+} from "@/lib/v3/logo";
 import { buildPricelistPdf, pdfStyleFor, pricelistFileName } from "@/lib/nmk/pricelistPdf";
+import {
+  SHOWCASE_FONT_DIR,
+  SHOWCASE_FONTS,
+  buildShowcasePdf,
+  showcaseAssetPaths,
+} from "@/lib/nmk/showcasePdf";
+import { showcaseThemeFor } from "@/lib/nmk/turtleAvShowcase";
 import { codeKey } from "@/lib/nmk/util";
 import { pdfItems, pdfOptions, recordPdf } from "@/lib/v3/pdf.functions";
 import { cn } from "@/lib/utils";
@@ -51,6 +64,8 @@ function Page() {
   const [title, setTitle] = useState("");
   const [loading, setLoading] = useState(false);
   const [making, setMaking] = useState(false);
+  // Brands with a showcase look (Turtle AV) make the designed catalogue PDF unless this is turned off.
+  const [showcase, setShowcase] = useState(true);
 
   async function load(b = brand, e = entity, inc = inactive) {
     if (!b || !e) return;
@@ -98,30 +113,50 @@ function Page() {
         toast.warning(
           `No logo for ${data.entity.name}. An admin adds it in Admin settings → Entities.`,
         );
-      const doc = buildPricelistPdf(jsPDF, autoTable, {
-        title: title.trim() || data.title,
-        currency: data.entity.currency,
-        termsLine: data.entity.termsLine,
-        noticeLine: data.noticeLine,
-        confidentialLine: data.confidentialLine,
-        legalName: data.entity.legalName,
-        style: pdfStyleFor(data.brand.name, data.styleOverride),
-        brandLogo,
-        entityLogo,
-        items: printable.flatMap((r) => {
-          const f = fixed(r);
-          const heads = (data.headings[codeKey(r.itemCode)] ?? []).map((h) => ({
-            itemCode: "",
-            description: "",
-            retail: 0,
-            heading: h,
-          }));
-          return [
-            ...heads,
-            { itemCode: r.itemCode, description: f.desc, retail: Number(f.retail) },
-          ];
-        }),
+      const items = printable.flatMap((r) => {
+        const f = fixed(r);
+        const heads = (data.headings[codeKey(r.itemCode)] ?? []).map((h) => ({
+          itemCode: "",
+          description: "",
+          retail: 0,
+          heading: h,
+        }));
+        return [...heads, { itemCode: r.itemCode, description: f.desc, retail: Number(f.retail) }];
       });
+      const theme = showcase ? showcaseThemeFor(data.brand.name) : null;
+      let doc;
+      if (theme) {
+        const paths = showcaseAssetPaths(theme, items);
+        const [pics, fonts] = await Promise.all([
+          Promise.all(paths.map((p) => loadPicture(p))),
+          loadFonts(SHOWCASE_FONT_DIR, SHOWCASE_FONTS),
+        ]);
+        doc = buildShowcasePdf(jsPDF, {
+          theme,
+          title: title.trim() || data.title,
+          currency: data.entity.currency,
+          termsLine: data.entity.termsLine,
+          noticeLine: data.noticeLine,
+          confidentialLine: data.confidentialLine,
+          legalName: data.entity.legalName,
+          entityLogo,
+          items,
+          images: Object.fromEntries(paths.map((p, k) => [p, pics[k]])),
+          fonts,
+        });
+      } else
+        doc = buildPricelistPdf(jsPDF, autoTable, {
+          title: title.trim() || data.title,
+          currency: data.entity.currency,
+          termsLine: data.entity.termsLine,
+          noticeLine: data.noticeLine,
+          confidentialLine: data.confidentialLine,
+          legalName: data.entity.legalName,
+          style: pdfStyleFor(data.brand.name, data.styleOverride),
+          brandLogo,
+          entityLogo,
+          items,
+        });
       downloadBlob(
         doc.output("blob") as Blob,
         pricelistFileName(
@@ -223,6 +258,12 @@ function Page() {
               />
               Include inactive items
             </label>
+            {showcaseThemeFor(brand) && (
+              <label className="flex items-center gap-2 pb-2 text-sm">
+                <Switch checked={showcase} onCheckedChange={setShowcase} />
+                Brand showcase design (pictures and website links)
+              </label>
+            )}
           </div>
         )}
       </Card>
