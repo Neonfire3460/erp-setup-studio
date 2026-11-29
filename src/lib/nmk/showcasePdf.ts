@@ -207,6 +207,28 @@ export function buildShowcasePdf(jsPDF: any, input: ShowcaseInput) {
   const BANNER = 112;
   const familyPage = new Map<string, number>();
 
+  /** The distributor's (NMK entity) logo on a white rounded chip; links to nmkelectronics.com. */
+  function entityChip(x: number, y: number, w: number, h: number, r = 9) {
+    fill(WHITE);
+    doc.roundedRect(x, y, w, h, r, r, "F");
+    const l = input.entityLogo;
+    if (!l) return;
+    const pw = w - h * 0.4,
+      ph = h * 0.72;
+    const s = Math.min(pw / l.width, ph / l.height);
+    doc.addImage(
+      l.dataUrl,
+      fmt(l),
+      x + (w - l.width * s) / 2,
+      y + (h - l.height * s) / 2,
+      l.width * s,
+      l.height * s,
+      "entity",
+      "FAST",
+    );
+    doc.link(x, y, w, h, { url: "https://www.nmkelectronics.com/" });
+  }
+
   function pageChrome() {
     fill(T.ink);
     doc.rect(0, 0, W, HEAD, "F");
@@ -214,10 +236,14 @@ export function buildShowcasePdf(jsPDF: any, input: ShowcaseInput) {
     doc.rect(0, HEAD, W, 2.2, "F");
     image(T.logoOnDark, M, 21, 120, 16);
     doc.link(M, 18, 120, 22, { url: T.brandUrl });
+    const cw = 92;
+    entityChip(W - M - cw, 11, cw, 36, 8);
     font("label", 10.5, WHITE, 1.2);
-    doc.text(`${input.title.toUpperCase()}`, W - M, 27, { align: "right" });
+    doc.text(`${input.title.toUpperCase()}`, W - M - cw - 14, 27, { align: "right" });
     font("label", 8, T.accent, 1.2);
-    doc.text(`${input.currency} · ${T.brandName.toUpperCase()}`, W - M, 39, { align: "right" });
+    doc.text(`${input.currency} · ${T.brandName.toUpperCase()}`, W - M - cw - 14, 39, {
+      align: "right",
+    });
     font("body", 6.8, MUTED);
     doc.text(fitText(infoLine, W - 2 * M), M, HEAD + 15);
   }
@@ -419,6 +445,7 @@ export function buildShowcasePdf(jsPDF: any, input: ShowcaseInput) {
 
   image(T.logoOnDark, M, 46, 210, 28);
   doc.link(M, 40, 210, 40, { url: T.brandUrl });
+  entityChip(W - M - 132, 38, 132, 46, 10);
   font("label", 9, T.accent, 2.2);
   doc.text(T.coverStrap.toUpperCase(), M, 98);
 
