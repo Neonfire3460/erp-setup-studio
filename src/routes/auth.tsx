@@ -115,7 +115,6 @@ function AuthPage() {
               <h2 className="text-[34px] font-extrabold tracking-[-0.02em]">
                 {mode === "signin" ? "Welcome back" : "Create your account"}
               </h2>
-              <p className="text-base text-muted-foreground">Use your NMK email.</p>
             </div>
             {ALLOW_SIGN_UP && (
               <Tabs value={mode} onValueChange={(v) => setMode(v as "signin" | "signup")}>
@@ -137,7 +136,7 @@ function AuthPage() {
                 <Input
                   id="email"
                   className="h-[52px] rounded-xl text-base"
-                  placeholder="name@nmkelectronics.com"
+                  placeholder="name@example.com"
                   type="email"
                   required
                   value={email}
