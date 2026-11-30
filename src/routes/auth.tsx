@@ -6,6 +6,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
+/**
+ * Self sign-up is switched off for now: only accounts an admin creates
+ * (Admin settings -> Users) can sign in. Set to true to bring the Sign up tab back.
+ */
+const ALLOW_SIGN_UP = false;
+
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
@@ -34,7 +40,7 @@ function AuthPage() {
     setBusy(true);
     setError(null);
     setMessage(null);
-    if (mode === "signin") {
+    if (mode === "signin" || !ALLOW_SIGN_UP) {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) setError(error.message);
       else navigate({ to: "/home" });
@@ -111,16 +117,18 @@ function AuthPage() {
               </h2>
               <p className="text-base text-muted-foreground">Use your NMK email.</p>
             </div>
-            <Tabs value={mode} onValueChange={(v) => setMode(v as "signin" | "signup")}>
-              <TabsList className="h-11 w-full">
-                <TabsTrigger value="signin" className="flex-1">
-                  Sign in
-                </TabsTrigger>
-                <TabsTrigger value="signup" className="flex-1">
-                  Sign up
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
+            {ALLOW_SIGN_UP && (
+              <Tabs value={mode} onValueChange={(v) => setMode(v as "signin" | "signup")}>
+                <TabsList className="h-11 w-full">
+                  <TabsTrigger value="signin" className="flex-1">
+                    Sign in
+                  </TabsTrigger>
+                  <TabsTrigger value="signup" className="flex-1">
+                    Sign up
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+            )}
             <form onSubmit={submit} className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="email" className="text-sm font-semibold">
