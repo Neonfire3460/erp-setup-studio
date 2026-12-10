@@ -2,7 +2,7 @@
 // category, web), tick items page by page or "select all matching", make them inactive or active, then send
 // the changes to the reviewer as an Active/Inactive ticket. Waiting and approved changes show in place.
 // Brands can have 2,000+ codes, so the table renders one page (50 by default) at a time.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -15,6 +15,7 @@ import {
   Send,
   Tag,
   Undo2,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -35,7 +36,8 @@ import { DateField } from "@/components/v3/DateField";
 import { Empty, PageHeader, errText, fmtNum } from "@/components/v3/ui";
 import { downloadBlob, headFor, XLSX_TYPE } from "@/lib/v3/page";
 import { wizardOptions } from "@/lib/v3/wizard.functions";
-import { itemsBrowse, submitStatusChange } from "@/lib/v3/status.functions";
+import { itemsBrowse, itemsSearch, submitStatusChange } from "@/lib/v3/status.functions";
+import { searchLimit, searchMinChars } from "@/lib/nmk/erpSearch";
 import { REVIEW_DAYS, earliestNeededBy, fmtDay, isoDate, today } from "@/lib/nmk/dates";
 import { cn } from "@/lib/utils";
 import {
@@ -100,6 +102,19 @@ function Page() {
     queryKey: ["erp-items", brand],
     queryFn: () => itemsBrowse({ data: { brand } }),
     enabled: !!brand,
+    staleTime: 30_000,
+  });
+  // No brand picked: the search box looks in every brand (after a short pause in typing).
+  const [qAll, setQAll] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setQAll(q.trim()), 350);
+    return () => clearTimeout(t);
+  }, [q]);
+  const searching = !brand && qAll.length >= searchMinChars;
+  const found = useQuery({
+    queryKey: ["erp-search", qAll],
+    queryFn: () => itemsSearch({ data: { q: qAll } }),
+    enabled: searching,
     staleTime: 30_000,
   });
   const items = useMemo(() => data.data?.items ?? [], [data.data]);
@@ -285,6 +300,18 @@ function Page() {
   }
 
   const brands = (opts.data?.brands ?? []).map((b) => b.brand_activity);
+  // The ERP can spell a brand in another case ("NEAT"): open it under the spelling in the brand list.
+  const listed = (b: string) => brands.find((x) => x.toUpperCase() === b.trim().toUpperCase()) ?? b;
+  const openBrand = (b: string) => {
+    if (changes.length && !window.confirm("Drop the changes you haven't sent?")) return;
+    setBrand(b);
+    setMoves(new Map());
+    setEntity("all");
+    setCat("all");
+    setSub("all");
+    setPage(0);
+    setPicked(new Set());
+  };
   const reset = () => {
     setPage(0);
     setPicked(new Set());
@@ -305,31 +332,34 @@ function Page() {
         description={
           items.length > 0
             ? `${fmtNum(items.length)} items in ${ents.length} entit${ents.length === 1 ? "y" : "ies"}. Tick items to make them active or inactive, then send for review.`
-            : "Pick a brand to see its items exactly as they are in the ERP."
+            : "Pick a brand to see its items exactly as they are in the ERP, or search a code or description across all brands."
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <BrandCombo
               brands={brands}
               value={brand}
-              onChange={(b) => {
-                if (changes.length && !window.confirm("Drop the changes you haven't sent?")) return;
-                setBrand(b);
-                setMoves(new Map());
-                setEntity("all");
-                setCat("all");
-                setSub("all");
-                reset();
-              }}
+              onChange={openBrand}
               className="h-11 w-64 bg-card"
             />
+            {brand && (
+              <Button
+                variant="outline"
+                className="h-11"
+                title="Go back to searching every brand"
+                onClick={() => openBrand("")}
+              >
+                <X />
+                All brands
+              </Button>
+            )}
             <div className="relative">
               <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 type="search"
                 aria-label="Search"
-                className="h-11 w-72 pl-9"
-                placeholder="Search code or description"
+                className="h-11 w-80 bg-card pl-9 text-foreground"
+                placeholder={brand ? `Search ${brand} code or description` : "Search all brands: code or description"}
                 value={q}
                 onChange={(e) => {
                   setQ(e.target.value);
@@ -350,13 +380,24 @@ function Page() {
         }
       />
 
-      {!brand && (
+      {searching && (
+        <SearchResults
+          q={qAll}
+          loading={found.isLoading}
+          error={found.error ? errText(found.error) : ""}
+          items={found.data?.items ?? []}
+          more={found.data?.more ?? false}
+          open={(b) => openBrand(listed(b))}
+          listed={listed}
+        />
+      )}
+      {!brand && !searching && (
         <Empty
           icon={Tag}
           text={
             opts.data?.brandScoped && !brands.length
               ? "No brands on your account yet. Ask an admin to add yours in Admin settings → Users."
-              : "Pick a brand to see its items in the ERP."
+              : `Pick a brand to see its items in the ERP, or type ${searchMinChars} or more letters of a code or description to search all brands.`
           }
         />
       )}
@@ -1103,5 +1144,102 @@ function Row({
         )}
       </td>
     </tr>
+  );
+}
+
+type Hit = Awaited<ReturnType<typeof itemsSearch>>["items"][number];
+
+/** Matches from every brand. Opening one goes to that brand's page with the same search text. */
+function SearchResults({
+  q,
+  loading,
+  error,
+  items,
+  more,
+  open,
+  listed,
+}: {
+  q: string;
+  loading: boolean;
+  error: string;
+  items: Hit[];
+  more: boolean;
+  open: (brand: string) => void;
+  listed: (brand: string) => string;
+}) {
+  if (loading)
+    return (
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Loader2 className="size-4 animate-spin" />
+        Searching all brands for "{q}"...
+      </p>
+    );
+  if (error) return <p className="text-sm text-destructive">{error}</p>;
+  if (!items.length)
+    return <Empty icon={Search} text={`Nothing in the ERP data matches "${q}".`} />;
+  return (
+    <div className="overflow-hidden rounded-[14px] border bg-card">
+      <p className="border-b px-4 py-3 text-sm text-muted-foreground">
+        {more ? (
+          <>
+            Showing the first <b className="text-foreground">{fmtNum(searchLimit)}</b> matches for "
+            {q}". Type more to narrow it down.
+          </>
+        ) : (
+          <>
+            <b className="text-foreground">{fmtNum(items.length)}</b> match
+            {items.length === 1 ? "" : "es"} for "{q}" in all brands.
+          </>
+        )}{" "}
+        Open a brand to change items.
+      </p>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-sm">
+          <thead>
+            <tr className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
+              <th className="px-3.5 py-3">Item code</th>
+              <th className="px-2 py-3">Description</th>
+              <th className="px-2 py-3">Brand</th>
+              <th className="px-2 py-3">Entity</th>
+              <th className="px-2 py-3 text-right">Retail</th>
+              <th className="px-3.5 py-3">Status in ERP</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((i) => (
+              <tr key={`${i.entityCode}|${i.itemCode}`} className="border-t">
+                <td className="px-3.5 py-2.5 font-mono text-xs font-semibold">{i.itemCode}</td>
+                <td className="px-2 py-2.5">{i.description}</td>
+                <td className="px-2 py-2.5">
+                  {i.brand ? (
+                    <button
+                      type="button"
+                      className="font-bold text-primary hover:underline"
+                      onClick={() => open(i.brand)}
+                    >
+                      {listed(i.brand)}
+                    </button>
+                  ) : (
+                    <span className="text-muted-foreground">No brand</span>
+                  )}
+                </td>
+                <td className="px-2 py-2.5">{i.entityCode}</td>
+                <td className="px-2 py-2.5 text-right tabular-nums">
+                  {i.retail === null ? "" : `${fmtNum(i.retail)} ${i.retailCurrency}`}
+                </td>
+                <td
+                  className={cn(
+                    "px-3.5 py-2.5 font-semibold",
+                    i.inactive ? "text-muted-foreground" : "text-success",
+                  )}
+                >
+                  {i.inactive ? "Inactive" : "Active"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }

@@ -108,6 +108,43 @@ export const itemsBrowse = createServerFn({ method: "POST" })
     };
   });
 
+/**
+ * Search item codes and descriptions across every brand the person may see (staff: all brands). Returns the
+ * first matches only, code matches first, with no cost: the brand page has the full detail.
+ */
+export const itemsSearch = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ q: z.string().trim().min(3).max(100) }))
+  .handler(async ({ data, context }) => {
+    const core = await import("@/server/v3/core.server");
+    const { searchLimit, sortSearchHits } = await import("@/lib/nmk/erpSearch");
+    const db = await core.adminDb();
+    const scope = await core.brandScope(db, context.userId);
+    if (scope && !scope.size) return { items: [], more: false };
+    const entities = await core.loadEntities(db);
+    const cur = new Map(entities.map((e) => [e.code, e.currency]));
+    const rows = core.ok(
+      await db.rpc("erp_search_items", {
+        _pattern: `%${core.likeExact(data.q)}%`,
+        ...(scope ? { _brands: [...scope] } : {}),
+        _limit: searchLimit + 1,
+      }),
+    );
+    const hits = rows.map((r) => ({
+      entityCode: r.entity_code,
+      itemCode: r.item_code,
+      description: r.description ?? "",
+      brand: r.brand_activity ?? "",
+      inactive: r.inactive === 1 ? (1 as const) : (0 as const),
+      retail: r.retail_price === null ? null : Number(r.retail_price),
+      retailCurrency: cur.get(r.entity_code) ?? "",
+    }));
+    return {
+      items: sortSearchHits(hits.slice(0, searchLimit), data.q),
+      more: hits.length > searchLimit,
+    };
+  });
+
 export const submitStatusChange = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
