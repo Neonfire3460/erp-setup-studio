@@ -71,3 +71,49 @@ export async function fileToLogo(file: File, maxW = 1100) {
   c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
   return { dataUrl: c.toDataURL("image/png"), width: c.width, height: c.height };
 }
+
+/** A picture for the PDF as it is (JPEG stays JPEG, so photos stay small). Null when it can't be loaded. */
+export async function loadPicture(path: string): Promise<PdfLogo | null> {
+  try {
+    const res = await fetch(urlOf(path));
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    const dataUrl = await new Promise<string>((ok, bad) => {
+      const r = new FileReader();
+      r.onload = () => ok(String(r.result));
+      r.onerror = () => bad(r.error);
+      r.readAsDataURL(blob);
+    });
+    if (!/^data:image\/(jpeg|jpg|png)/i.test(dataUrl)) return (await load(dataUrl)) ?? null;
+    const size = await new Promise<{ w: number; h: number }>((ok, bad) => {
+      const i = new Image();
+      i.onload = () => ok({ w: i.naturalWidth, h: i.naturalHeight });
+      i.onerror = () => bad(new Error("bad image"));
+      i.src = dataUrl;
+    });
+    return { dataUrl, width: size.w, height: size.h };
+  } catch {
+    return null;
+  }
+}
+
+/** Font files as base64 for jsPDF, by file name. Missing ones are left out. */
+export async function loadFonts(dir: string, files: string[]) {
+  const out: Record<string, string> = {};
+  await Promise.all(
+    files.map(async (f) => {
+      try {
+        const res = await fetch(dir + f);
+        if (!res.ok) return;
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        let bin = "";
+        for (let i = 0; i < bytes.length; i += 0x8000)
+          bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        out[f] = btoa(bin);
+      } catch {
+        /* fall back to Helvetica */
+      }
+    }),
+  );
+  return out;
+}
