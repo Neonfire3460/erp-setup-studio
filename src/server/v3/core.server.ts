@@ -227,11 +227,11 @@ export async function loadBrandErp(
 ): Promise<ErpItem[]> {
   const rows = await allRows<Tables["erp_items"]["Row"]>(
     (a, b) =>
+      // erp_brand_items() matches on upper(brand_activity), which is indexed. An ilike filter scans the
+      // whole entity (4 s each) and times out when every entity is read at once.
       db
-        .from("erp_items_active")
+        .rpc("erp_brand_items", { _entity: entityCode, _brand: brand })
         .select("*")
-        .eq("entity_code", entityCode)
-        .ilike("brand_activity", likeExact(brand))
         .order("item_code")
         .range(a, b) as never,
   );

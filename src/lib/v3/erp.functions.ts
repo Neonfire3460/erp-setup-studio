@@ -20,10 +20,8 @@ export const brandErpCodes = createServerFn({ method: "POST" })
       const rows = await core.allRows<{ item_code: string }>(
         (a, b) =>
           db
-            .from("erp_items_active")
+            .rpc("erp_brand_items", { _entity: e.code, _brand: data.brand })
             .select("item_code")
-            .eq("entity_code", e.code)
-            .ilike("brand_activity", core.likeExact(data.brand))
             .order("item_code")
             .range(a, b) as never,
       );

@@ -1821,6 +1821,45 @@ export type Database = {
         Returns: string
       }
       delete_erp_import_rows: { Args: { _import_id: string }; Returns: number }
+      erp_brand_items: {
+        Args: { _brand: string; _entity: string }
+        Returns: {
+          alternative_code: string | null
+          alternative_description: string | null
+          b2b: number | null
+          brand_activity: string | null
+          category_code: string | null
+          category_name: string | null
+          cost_currency: string | null
+          cost_price: number | null
+          description: string | null
+          entity_code: string
+          family_code: string | null
+          family_name: string | null
+          group_code: string | null
+          group_name: string | null
+          import_id: string
+          inactive: number | null
+          item_code: string
+          max_discount_pct: number | null
+          measurement_unit: string | null
+          midwich_family_code: string | null
+          midwich_family_name: string | null
+          refreshed_at: string
+          retail_price: number | null
+          sub_activity: string | null
+          sub_category_code: string | null
+          sub_category_name: string | null
+          supplier_code: string | null
+          webactive: number | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "erp_items"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       erp_check: {
         Args: { codes: string[] }
         Returns: {
