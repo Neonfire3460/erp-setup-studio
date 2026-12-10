@@ -37,6 +37,7 @@ use the editor.
 - Roles: admin, reviewer, approver, user (several per person). Admin implies every role. Roles change through admin_set_roles(), which keeps at least one admin.
 - Ticket status changes go through the ir_transition()/ir_approve() RPCs from server functions; drafts are written by the owner under RLS.
 - ERP import parses in a Web Worker (src/lib/nmk/erpImport.worker.ts), inserts batches into erp_items under a new erp_imports id, then merge_erp_import() replaces only the brands in the file. Every ERP lookup reads erp_items_active.
+- ERP item counts per entity are stored on erp_imports (row_count, active_count), set by merge_erp_import()/activate_erp_import(); erp_entity_stats() reads them. Never count erp_items on page load: it is past the 8 second statement limit.
 - Emails go through the Resend REST API with the RESEND_API_KEY secret, logged in email_log; test mode sends everything to email_test_address. An email failure never blocks a ticket.
 - The PDF Pricelist is built in the browser with jsPDF + jspdf-autotable (import jsPDF from "jspdf/dist/jspdf.es.min.js", the Worker build can't resolve "jspdf"). Default logos are in public/pdf/.
 - Generate Excel files in the browser and prepare blobs before a download click to preserve browser user activation.

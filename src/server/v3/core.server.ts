@@ -65,7 +65,7 @@ export function siteOrigin() {
   }
 }
 
-export const json = <T>(v: T) => JSON.parse(JSON.stringify(v)) as Json;
+export const json = <T>(v: T) => JSON.parse(JSON.stringify(v)) as NonNullable<Json>;
 export const likeExact = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 // ---------- Roles ----------
